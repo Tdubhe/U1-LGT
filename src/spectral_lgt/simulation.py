@@ -9,6 +9,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from scipy.linalg import expm
 from scipy.sparse import issparse, spmatrix
+from scipy.sparse.linalg import expm_multiply
 
 MatrixLike = Union[ArrayLike, spmatrix]
 OperatorCollection = Union[Mapping[str, MatrixLike], Sequence[MatrixLike], None]
@@ -54,7 +55,9 @@ def _operator_items(operators: OperatorCollection) -> Iterable[tuple[str | int, 
 
 
 def _expectation(psi: NDArray[np.complex128], operator: MatrixLike) -> complex:
-    op = np.asarray(_dense(operator), dtype=np.complex128)
+    if issparse(operator):
+        return np.vdot(psi, operator @ psi)
+    op = np.asarray(operator, dtype=np.complex128)
     return np.vdot(psi, op @ psi)
 
 
@@ -74,6 +77,37 @@ def _expm_dynamics(H: MatrixLike, psi0: NDArray[np.complex128], times: NDArray[n
     return np.asarray([expm(-1j * H * time) @ psi0 for time in times])
 
 
+def _expm_multiply_dynamics(
+    H: MatrixLike,
+    psi0: NDArray[np.complex128],
+    times: NDArray[np.float64],
+) -> NDArray[np.complex128]:
+    """Evolve with SciPy's sparse-aware exponential action."""
+    if times.ndim != 1:
+        raise ValueError("times must be one-dimensional.")
+    if len(times) == 0:
+        raise ValueError("times must contain at least one value.")
+    if len(times) == 1:
+        return np.asarray([expm_multiply((-1j * times[0]) * H, psi0)])
+
+    time_steps = np.diff(times)
+    if np.allclose(time_steps, time_steps[0]):
+        return np.asarray(
+            expm_multiply(
+                -1j * H,
+                psi0,
+                start=times[0],
+                stop=times[-1],
+                num=len(times),
+                endpoint=True,
+            )
+        )
+
+    return np.asarray(
+        [expm_multiply((-1j * time) * H, psi0) for time in times]
+    )
+
+
 def simulate_dynamics(
     H: MatrixLike,
     psi0: ArrayLike,
@@ -86,9 +120,11 @@ def simulate_dynamics(
     """Evolve ``psi0`` and measure a set of operators.
 
     ``method="spectrum"`` uses :func:`ed` and supports ``backend="cpu"`` or
-    ``backend="gpu"``. ``method="expm"`` uses SciPy on CPU. ``operators`` may
-    be either a list/tuple or a dict of named operators. The result contains all
-    expectation values and either ``psi_t`` or only ``psi_final``.
+    ``backend="gpu"``. ``method="expm"`` uses dense SciPy evolution on CPU.
+    ``method="expm_multiply"`` preserves sparse Hamiltonians and operators.
+    ``operators`` may be either a list/tuple or a dict of named operators. The
+    result contains all expectation values and either ``psi_t`` or only
+    ``psi_final``.
     """
     method = method.lower()
     backend = backend.lower()
@@ -101,8 +137,14 @@ def simulate_dynamics(
         if backend != "cpu":
             raise ValueError("method='expm' only supports backend='cpu'.")
         psi_t = _expm_dynamics(H, psi0, times)
+    elif method == "expm_multiply":
+        if backend != "cpu":
+            raise ValueError("method='expm_multiply' only supports backend='cpu'.")
+        psi_t = _expm_multiply_dynamics(H, psi0, times)
     else:
-        raise ValueError("method must be 'spectrum' or 'expm'.")
+        raise ValueError(
+            "method must be 'spectrum', 'expm', or 'expm_multiply'."
+        )
 
     expectations = {
         name: np.asarray([_expectation(psi, op) for psi in psi_t])

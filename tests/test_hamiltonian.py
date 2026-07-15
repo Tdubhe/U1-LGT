@@ -108,6 +108,23 @@ def test_trotter_pieces_sum_to_hamiltonian():
     assert (trotter_sum - full_ham).nnz == 0
 
 
+def test_basis_generator_accepts_conserveenergy_option():
+    basis, basis_names = basis_generator(
+        "010000001000",
+        Lx=2,
+        Ly=2,
+        m=0,
+        g=0,
+        ev=np.inf,
+        dynamics="both",
+        S=1,
+        conserveenergy=False,
+    )
+
+    assert basis["010000001000"] == [0, 0]
+    assert basis_names[0] == "010000001000"
+
+
 def test_magnetization_operators_use_explicit_J_and_are_hermitian():
     state = list("010000001000")
     indices = [2, 4, 1, 8]

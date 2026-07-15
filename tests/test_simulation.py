@@ -1,4 +1,5 @@
 import numpy as np
+from scipy.sparse import csr_matrix
 
 from spectral_lgt import ed, simulate_dynamics
 
@@ -40,3 +41,25 @@ def test_spectrum_and_expm_dynamics_match_and_measure_operators():
     np.testing.assert_allclose(spectrum["expectations"]["z"], np.cos(2 * times))
     assert "psi_t" not in expm
     assert "psi_final" in expm
+
+
+def test_sparse_expm_multiply_matches_exact_result():
+    H = csr_matrix(np.array([[0.0, 1.0], [1.0, 0.0]]))
+    psi0 = np.array([1.0, 0.0])
+    times = np.array([0.0, 0.3, 0.7])
+    operators = {"z": csr_matrix(np.diag([1.0, -1.0]))}
+
+    result = simulate_dynamics(
+        H,
+        psi0,
+        times,
+        operators=operators,
+        method="expm_multiply",
+        return_psi_t=True,
+    )
+
+    np.testing.assert_allclose(result["expectations"]["z"], np.cos(2 * times))
+    np.testing.assert_allclose(
+        np.linalg.norm(result["psi_t"], axis=1),
+        np.ones(len(times)),
+    )

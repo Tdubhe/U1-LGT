@@ -15,6 +15,7 @@ def basis_generator(
     dynamics: str = "both",
     S: float = 1 / 2,
     pbc: bool = False,
+    conserveenergy: bool = False,
     progress: bool = False,
 ) -> tuple[dict[str, list[int]], list[str]]:
     """Generate a basis dictionary and ordered state-name list."""
@@ -27,7 +28,7 @@ def basis_generator(
             Lx=Lx,
             Ly=Ly,
             S=S,
-            conserveenergy=True,
+            conserveenergy=conserveenergy,
             dynamics=dynamics,
             m=m,
             g=g,

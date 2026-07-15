@@ -150,6 +150,7 @@ def trotter_ham(
             x = ind // Ly
             y = ind % Ly
             staggered_sign = (-1) ** x
+            #(-1) ** x
             fermion_sign = 1
 
             if fermion:
